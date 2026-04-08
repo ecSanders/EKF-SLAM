@@ -1,0 +1,42 @@
+# ─────────────────────────────────────────────────────────
+#  EKF-SLAM Configuration
+# ─────────────────────────────────────────────────────────
+
+motion:
+  alpha1: 0.1
+  alpha2: 0.05
+  alpha3: 0.05
+  alpha4: 0.01
+  dt: 0.1
+
+sensor:
+  max_range: 30.0
+  range_noise_std: 0.5
+  bearing_noise_std: 0.087   # ~5 degrees
+  fov: 3.14159               # 180 deg (SICK LMS)
+
+data_association:
+  method: "ml"
+  gate_threshold: 5.991      # chi-squared 95%, 2-DOF
+  new_landmark_threshold: 2.0
+  max_landmarks: 150         # soft cap — oldest landmark evicted to make room
+  evict_after_steps: 200     # remove a landmark unseen for this many steps
+
+dataset:
+  name: "victoria_park"
+  path: "data/victoria_park"
+  odometry_file: "odometry.csv"
+  observations_file: "observations.csv"
+  groundtruth_file: "groundtruth.csv"
+  subsample: 10              # every 10th odometry row (~6k steps)
+
+ekf:
+  init_landmark_cov: 500.0
+  init_robot_cov: 0.001
+
+output:
+  log_level: "INFO"
+  save_results: true
+  results_dir: "results"
+  plot_realtime: false
+  plot_interval: 50
