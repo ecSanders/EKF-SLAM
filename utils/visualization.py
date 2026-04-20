@@ -9,18 +9,38 @@ from matplotlib.patches import Ellipse
 
 
 def plot_map(slam, ground_truth_poses=None, ground_truth_landmarks=None,
-             title="EKF-SLAM Result", save_path=None):
+             title="EKF-SLAM Result", save_path=None,
+             loop_closure_pairs=None, pose_history=None):
     fig, ax = plt.subplots(figsize=(12, 10))
     ax.set_aspect("equal")
     ax.set_title(title, fontsize=14)
     ax.set_xlabel("X (m)"); ax.set_ylabel("Y (m)")
     ax.grid(True, alpha=0.3)
 
-    if slam.pose_history:
-        traj = np.array(slam.pose_history)
+    history = pose_history if pose_history is not None else slam.pose_history
+
+    if history:
+        traj = np.array(history)
         ax.plot(traj[:, 0], traj[:, 1], "b-", lw=1.5, label="Estimated", zorder=3)
         ax.plot(traj[0, 0],  traj[0, 1],  "gs", ms=10, label="Start", zorder=5)
         ax.plot(traj[-1, 0], traj[-1, 1], "r*", ms=12, label="End",   zorder=5)
+
+        # Draw loop closure connections
+        if loop_closure_pairs:
+            for past_step, curr_step in loop_closure_pairs:
+                if past_step < len(traj) and curr_step < len(traj):
+                    p0 = traj[past_step, :2]
+                    p1 = traj[curr_step, :2]
+                    ax.plot([p0[0], p1[0]], [p0[1], p1[1]],
+                            color="darkorange", lw=1.2, alpha=0.7,
+                            linestyle="--", zorder=4)
+                    ax.plot(p0[0], p0[1], "o", color="darkorange",
+                            ms=6, zorder=5)
+                    ax.plot(p1[0], p1[1], "o", color="darkorange",
+                            ms=6, zorder=5)
+            # Add a legend entry for loop closures
+            ax.plot([], [], color="darkorange", lw=1.2, linestyle="--",
+                    label=f"Loop closures ({len(loop_closure_pairs)})")
 
     if ground_truth_poses is not None:
         ax.plot(ground_truth_poses[:, 0], ground_truth_poses[:, 1],

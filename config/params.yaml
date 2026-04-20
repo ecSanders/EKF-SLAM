@@ -1,42 +1,115 @@
-# ─────────────────────────────────────────────────────────
-#  EKF-SLAM Configuration
-# ─────────────────────────────────────────────────────────
+# ══════════════════════════════════════════════════════════════════════
+#  EKF-SLAM  —  Configuration
+# ══════════════════════════════════════════════════════════════════════
 
-motion:
-  alpha1: 0.1
-  alpha2: 0.05
-  alpha3: 0.05
-  alpha4: 0.01
-  dt: 0.1
-
-sensor:
-  max_range: 30.0
-  range_noise_std: 0.5
-  bearing_noise_std: 0.087   # ~5 degrees
-  fov: 3.14159               # 180 deg (SICK LMS)
-
-data_association:
-  method: "ml"
-  gate_threshold: 5.991      # chi-squared 95%, 2-DOF
-  new_landmark_threshold: 2.0
-  max_landmarks: 150         # soft cap — oldest landmark evicted to make room
-  evict_after_steps: 200     # remove a landmark unseen for this many steps
-
+# ── Dataset ───────────────────────────────────────────────────────────
 dataset:
-  name: "victoria_park"
-  path: "data/victoria_park"
-  odometry_file: "odometry.csv"
-  observations_file: "observations.csv"
-  groundtruth_file: "groundtruth.csv"
-  subsample: 10              # every 10th odometry row (~6k steps)
+  name: simulated          # "simulated" | "victoria_park"
+  path: data/victoria_park
+  odometry_file:    odometry.csv
+  observations_file: observations.csv
+  groundtruth_file:  groundtruth.csv
+  subsample: 10            # Use every Nth odometry row (VP dataset only)
 
+# ── Motion model (velocity model) ────────────────────────────────────
+motion:
+  dt: 0.1                  # Default timestep [s]  (overridden by data)
+  # Odometry noise parameters (Thrun et al. Table 5.3)
+  alpha1: 0.10             # rot  noise from rot
+  alpha2: 0.05             # rot  noise from trans
+  alpha3: 0.05             # trans noise from trans
+  alpha4: 0.10             # trans noise from rot
+
+# ── Sensor (range-bearing LIDAR / landmark detector) ─────────────────
+sensor:
+  range_noise_std:   0.50  # σ_r  [m]
+  bearing_noise_std: 0.087 # σ_φ  [rad]  ≈ 5°
+  max_range:        30.0   # Maximum detection range [m]
+
+# ── EKF ──────────────────────────────────────────────────────────────
 ekf:
-  init_landmark_cov: 500.0
-  init_robot_cov: 0.001
+  init_robot_cov:    1e-6  # Initial robot pose covariance (diagonal)
+  init_landmark_cov: 100.0 # Initial landmark position uncertainty [m²]
 
+# ── Data Association ─────────────────────────────────────────────────
+data_association:
+  method: ml               # "ml" (max likelihood) | "nn" (nearest neighbour)
+  gate_threshold:    5.991 # Mahalanobis² gate — χ²(2) at 95 %
+  new_landmark_threshold: 2.0  # Min distance to declare a new landmark
+  max_landmarks:   150     # Hard cap on state size
+  evict_after_steps: 200   # Evict landmarks unseen for this many steps
+
+# ── Visual Odometry ───────────────────────────────────────────────────
+# Set  enabled: false  (or remove this section) to run without VO.
+# The fused control is:  u = (1-weight)*u_odo + weight*u_vo
+visual_odometry:
+  enabled: true
+
+  # Camera intrinsics (pinhole model)
+  fx: 320.0          # Focal length x  [px]
+  fy: 320.0          # Focal length y  [px]
+  cx: 320.0          # Principal point x  [px]
+  cy: 240.0          # Principal point y  [px]
+  img_width:  640    # Image width   [px]
+  img_height: 480    # Image height  [px]
+
+  # Camera mounting
+  camera_height_m: 1.5   # Height above ground plane [m]
+                          # Used for metric scale recovery
+
+  # Feature tracking
+  n_features:      80    # Target number of features per frame
+  pixel_noise_std:  0.5  # Simulated pixel-localisation noise [px]
+
+  # Outlier rejection (RANSAC homography)
+  ransac_threshold_px: 2.0   # Symmetric transfer error threshold [px]
+  min_inliers:         12    # Minimum inliers to accept a homography
+
+  # Scale recovery
+  use_ground_plane: true     # Use camera height for metric scale
+
+  # Noise injected on the recovered (v, ω)  — models calibration error
+  v_noise_std:     0.05   # [m/s]
+  omega_noise_std: 0.02   # [rad/s]
+
+  # Fusion weight: 0.0 = odometry only, 1.0 = VO only
+  weight: 0.4
+
+# ── Loop Closure ──────────────────────────────────────────────────────
+# Set  enabled: false  (or remove this section) to disable loop closure.
+loop_closure:
+  enabled: true
+
+  # Spatial proximity threshold to trigger a candidate check [m]
+  detection_radius: 3.0
+
+  # Ignore poses fewer than this many steps ago (avoids self-matching)
+  min_separation_steps: 50
+
+  # Minimum fraction of currently visible landmarks also visible at
+  # the candidate past pose (0–1)
+  min_landmark_overlap: 0.4
+
+  # Absolute minimum number of shared visible landmarks
+  min_shared_landmarks: 3
+
+  # Steps to suppress new detections after a successful closure
+  cooldown_steps: 30
+
+  # Uncertainty of the relative-pose constraint injected into the EKF
+  correction_range_std:   0.50   # [m]
+  correction_bearing_std: 0.05   # [rad]
+  correction_heading_std: 0.05   # [rad]
+
+  # Hard cap on total loop closures (0 = unlimited)
+  max_closures: 0
+
+  # Sensor range used to approximate landmark visibility [m]
+  # Should match sensor.max_range
+  sensor_range: 30.0
+
+# ── Output ────────────────────────────────────────────────────────────
 output:
-  log_level: "INFO"
   save_results: true
-  results_dir: "results"
-  plot_realtime: false
-  plot_interval: 50
+  results_dir:  results/
+  log_level:    INFO       # DEBUG | INFO | WARNING | ERROR

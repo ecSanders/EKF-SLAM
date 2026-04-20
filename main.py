@@ -13,6 +13,8 @@ from loguru import logger
 
 from utils.config_loader import load_config
 from slam.ekf_slam import EKFSLAM
+from slam.visual_odometry import build_visual_odometry
+from slam.loop_closure import build_loop_closure
 from data.loader import get_loader
 from utils.math_utils import rmse
 
@@ -34,6 +36,23 @@ def main():
 
     slam   = EKFSLAM(config)
     loader = get_loader(config)
+    vo     = build_visual_odometry(config)
+    lc     = build_loop_closure(config)
+
+    if vo is not None:
+        # Share world landmarks with VO so it can project them into frames
+        if hasattr(loader, "true_landmarks"):
+            vo._cfg.world_features = loader.true_landmarks
+        logger.info("Visual odometry: ENABLED  "
+                    f"(weight={config['visual_odometry'].get('weight', 0.5):.2f})")
+    else:
+        logger.info("Visual odometry: disabled")
+
+    if lc is not None:
+        logger.info("Loop closure:    ENABLED  "
+                    f"(radius={config['loop_closure'].get('detection_radius', 3.0):.1f} m)")
+    else:
+        logger.info("Loop closure:    disabled")
     total  = loader.estimated_steps() if hasattr(loader, "estimated_steps") else None
 
     t_start  = time.perf_counter()
@@ -42,9 +61,20 @@ def main():
     try:
         pbar = tqdm(loader, total=total, unit="step", dynamic_ncols=True)
         for step_idx, (timestep, u, raw_observations, dt) in enumerate(pbar):
+            # ── Visual-odometry fusion ──────────────────────────────
+            if vo is not None:
+                vo_weight = config["visual_odometry"].get("weight", 0.5)
+                u_vo      = np.array(vo.update(slam.robot_pose, dt))
+                u         = (1.0 - vo_weight) * u + vo_weight * u_vo
+            # ───────────────────────────────────────────────────────
             slam.predict(u, dt)
             if raw_observations is not None and len(raw_observations) > 0:
                 slam.update_with_association(raw_observations)
+
+            # ── Loop closure ────────────────────────────────────────
+            if lc is not None:
+                lc.check(slam, step_idx)
+            # ───────────────────────────────────────────────────────
 
             slam.pose_history.append(slam.robot_pose)
 
@@ -53,12 +83,17 @@ def main():
                 elapsed  = now - t_start
                 rate = (step_idx + 1) / elapsed
                 eta  = (total - step_idx - 1) / rate if total else float("nan")
-                pbar.set_postfix({
+                postfix = {
                     "lm":     slam.n_landmarks,
                     "state":  slam.state_size,
                     "step/s": f"{rate:.0f}",
                     "ETA":    f"{eta/60:.1f}min" if not np.isnan(eta) else "?",
-                })
+                }
+                if vo is not None:
+                    postfix["vo_inliers"] = f"{vo.inlier_ratio:.0%}"
+                if lc is not None:
+                    postfix["lc"] = lc.n_closures
+                pbar.set_postfix(postfix)
                 last_log = now
 
     except KeyboardInterrupt:
@@ -68,6 +103,8 @@ def main():
     logger.info(f"Finished {len(slam.pose_history)} steps in {elapsed:.1f}s "
                 f"({len(slam.pose_history)/max(elapsed,1):.0f} steps/s)")
     logger.info(f"Landmarks mapped: {slam.n_landmarks}")
+    if lc is not None:
+        logger.info(f"Loop closures:   {lc.n_closures}")
 
     trajectory  = np.array(slam.pose_history)
     lm_pos      = (np.array(list(slam.landmark_positions.values()))
@@ -89,15 +126,17 @@ def main():
         np.savez(out, **save)
         logger.info(f"Saved → {out}   |   Run `pixi run visualize` to plot.")
 
-    _final_plot(slam, groundtruth, lm_pos)
+    _final_plot(slam, groundtruth, lm_pos, lc)
 
 
-def _final_plot(slam, groundtruth, lm_pos):
+def _final_plot(slam, groundtruth, lm_pos, lc=None):
     from utils.visualization import plot_map, plot_trajectory_rmse
     import matplotlib.pyplot as plt
     gt_xy = groundtruth[:, :2] if groundtruth is not None else None
     plot_map(slam, ground_truth_poses=gt_xy,
-             title="EKF-SLAM — Final Map", save_path="results/final_map.png")
+             title="EKF-SLAM — Final Map", save_path="results/final_map.png",
+             loop_closure_pairs=lc.closure_pairs if lc else None,
+             pose_history=slam.pose_history)
     if groundtruth is not None and len(slam.pose_history) > 0:
         traj = np.array(slam.pose_history)
         T    = min(len(traj), len(groundtruth))

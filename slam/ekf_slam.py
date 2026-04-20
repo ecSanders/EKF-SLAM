@@ -35,7 +35,7 @@ class EKFSLAM:
         self._evict_after   = da_cfg.get("evict_after_steps", 200)
 
         self._mu    = np.zeros(3)
-        self._Sigma = np.eye(3) * ekf_cfg["init_robot_cov"]
+        self._Sigma = np.eye(3) * float(ekf_cfg["init_robot_cov"])
 
         self._landmarks: dict[int, int] = {}   # lm_id → state index
         self._last_seen:  dict[int, int] = {}   # lm_id → step last observed
