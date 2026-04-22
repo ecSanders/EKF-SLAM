@@ -449,3 +449,26 @@ def build_visual_odometry(config: dict) -> VisualOdometry | None:
     if not vo_cfg_raw.get("enabled", False):
         return None
     return VisualOdometry(VOConfig(vo_cfg_raw))
+
+
+# ─────────────────────────────────────────────────────────────────
+# Mode-dispatching factory (replaces the original build_visual_odometry
+# defined above — kept for backward compatibility via the name below)
+# ─────────────────────────────────────────────────────────────────
+
+def build_visual_odometry(config: dict):  # noqa: F811  (intentional redefinition)
+    """
+    Dispatch to synthetic or real-image VO based on
+    visual_odometry.mode ("synthetic" | "real").
+
+    Returns None when the section is absent or enabled: false.
+    """
+    vo_cfg_raw = config.get("visual_odometry", {})
+    if not vo_cfg_raw.get("enabled", False):
+        return None
+
+    if vo_cfg_raw.get("mode", "synthetic") == "real":
+        from slam.image_vo import build_real_image_vo
+        return build_real_image_vo(config)
+
+    return VisualOdometry(VOConfig(vo_cfg_raw))

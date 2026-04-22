@@ -4,12 +4,31 @@
 
 # ── Dataset ───────────────────────────────────────────────────────────
 dataset:
-  name: simulated          # "simulated" | "victoria_park"
-  path: data/victoria_park
-  odometry_file:    odometry.csv
-  observations_file: observations.csv
-  groundtruth_file:  groundtruth.csv
-  subsample: 10            # Use every Nth odometry row (VP dataset only)
+  # ── Choose one dataset ──────────────────────────────────────────
+  # "simulated"     — built-in figure-8, no files needed
+  # "victoria_park" — outdoor LIDAR dataset (run: pixi run download)
+  # "tum_rgbd"      — TUM RGB-D benchmark (folder of images)
+  name: tum_rgbd
+  path: data/xyz
+
+  # ── Victoria Park ───────────────────────────────────────────────
+  # path: data/victoria_park
+  # odometry_file:    odometry.csv
+  # observations_file: observations.csv
+  # groundtruth_file:  groundtruth.csv
+  # subsample: 10            # Use every Nth odometry row (VP dataset only)
+
+  # ── TUM RGB-D ───────────────────────────────────────────────────
+  # Point  at the extracted sequence folder, e.g.:
+  #   data/rgbd_dataset_freiburg1_xyz
+  # Supported layouts:
+  #   MRPT mirror  →  images/  + groundtruth.txt
+  #   Official TUM →  rgb/     + rgb.txt + groundtruth.txt
+  # path: data/rgbd_dataset_freiburg1_xyz
+  groundtruth_file: groundtruth.txt   # relative to path
+  # image_subdir: images              # override auto-detection
+  # subsample: 1                      # use every Nth frame (1 = all)
+  # max_dt: 0.5                       # drop frames with gap > this [s]
 
 # ── Motion model (velocity model) ────────────────────────────────────
 motion:
@@ -44,8 +63,27 @@ data_association:
 # The fused control is:  u = (1-weight)*u_odo + weight*u_vo
 visual_odometry:
   enabled: true
+  # "synthetic" — simulates a camera from world landmarks (no OpenCV needed)
+  # "real"      — reads actual image frames from image_dir using OpenCV
+  mode: real
 
-  # Camera intrinsics (pinhole model)
+  # ── Real-image settings (used when mode: real) ────────────────────
+  image_dir: data/xyz/images     # folder of sorted .jpg / .png frames
+
+  # ORB keypoint detector
+  orb_scale_factor: 1.2      # pyramid scale factor
+  orb_n_levels:     8        # number of pyramid levels
+
+  # Lucas-Kanade optical flow
+  lk_win_size:  21           # tracking window [px]
+  lk_max_level: 3            # LK pyramid levels
+  lk_max_iter:  30           # max LK iterations
+  lk_epsilon:   0.01         # LK convergence criterion
+
+  # Re-detect keypoints when tracked count < redetect_threshold * n_features
+  redetect_threshold: 0.5
+
+  # ── Camera intrinsics (required for both modes) ───────────────────
   fx: 320.0          # Focal length x  [px]
   fy: 320.0          # Focal length y  [px]
   cx: 320.0          # Principal point x  [px]
@@ -58,7 +96,7 @@ visual_odometry:
                           # Used for metric scale recovery
 
   # Feature tracking
-  n_features:      80    # Target number of features per frame
+  n_features:      80   # EKF-SLAM
   pixel_noise_std:  0.5  # Simulated pixel-localisation noise [px]
 
   # Outlier rejection (RANSAC homography)

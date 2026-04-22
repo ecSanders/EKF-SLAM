@@ -12,6 +12,7 @@ scipy     = ">=1.12"
 matplotlib= ">=3.8"
 pyyaml    = ">=6.0"
 tqdm      = ">=4.66"
+opencv = ">=4.13.0,<5"
 
 [pypi-dependencies]
 pytest       = ">=8.0"

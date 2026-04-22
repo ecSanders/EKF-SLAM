@@ -1,0 +1,15 @@
+[rawlog-edit] Operation to perform: info
+[rawlog-edit] Opening 'rawlog_rgbd_dataset_freiburg1_xyz//rgbd_dataset_freiburg1_xyz.rawlog'...
+[rawlog-edit] Open OK.
+[rawlog-edit] Found external storage directory: rawlog_rgbd_dataset_freiburg1_xyz//rgbd_dataset_freiburg1_xyz_Images
+
+Time to parse file (sec)          : 0.01611
+Physical file size                : 32.72 KB
+Uncompressed file size            : 669.13 KB
+Compression ratio                 : 4.89%
+Overall number of objects         : 1580
+Actions/SensoryFrame format       : No
+Observations format               : Yes
+All sensor labels                 : KINECT, KINECT_ACC
+Sensor (Label/Occurs/Rate/Durat.) :          KINECT /    790 /29.680 /26.583
+Sensor (Label/Occurs/Rate/Durat.) :      KINECT_ACC /    790 /29.680 /26.583
